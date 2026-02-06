@@ -290,4 +290,88 @@ final class CalculatorViewModel: ObservableObject {
         formatter.maximumFractionDigits = 10
         return formatter.string(from: NSNumber(value: value)) ?? "0"
     }
+    
+    // MARK: - AI Integration
+    
+    @Published private(set) var aiExplanation: String?
+    @Published private(set) var isProcessingAI = false
+    @Published private(set) var aiError: String?
+    
+    private let aiService = AIBridgeService.shared
+    
+    /// Process a natural language math query using Ollama
+    func processNaturalLanguage(_ query: String) async {
+        guard !query.isEmpty else { return }
+        
+        isProcessingAI = true
+        aiError = nil
+        aiExplanation = nil
+        
+        do {
+            let response = try await aiService.calculate(query: query)
+            
+            if response.success, let result = response.result {
+                display = format(result)
+                hasDecimal = display.contains(".")
+                isEnteringNumber = false
+                aiExplanation = response.explanation
+                
+                // Add to history if we have an expression
+                if let expression = response.expression {
+                    history.insert(
+                        HistoryEntry(
+                            expression: expression,
+                            result: format(result)
+                        ),
+                        at: 0
+                    )
+                }
+            } else if let error = response.error {
+                aiError = error
+            }
+        } catch {
+            aiError = error.localizedDescription
+        }
+        
+        isProcessingAI = false
+    }
+    
+    /// Request an explanation for the current display value
+    func requestExplanation() async {
+        guard let lastEntry = history.first else {
+            aiExplanation = "No calculation to explain"
+            return
+        }
+        
+        isProcessingAI = true
+        
+        let resultValue = Double(lastEntry.result) ?? 0
+        
+        do {
+            let explanation = try await aiService.explain(
+                expression: lastEntry.expression,
+                result: resultValue
+            )
+            aiExplanation = explanation
+        } catch {
+            aiError = error.localizedDescription
+        }
+        
+        isProcessingAI = false
+    }
+    
+    /// Check if AI bridge is available
+    func checkAIAvailability() async {
+        await aiService.checkHealth()
+    }
+    
+    var isAIAvailable: Bool {
+        aiService.isAvailable
+    }
+    
+    func clearAIState() {
+        aiExplanation = nil
+        aiError = nil
+    }
 }
+

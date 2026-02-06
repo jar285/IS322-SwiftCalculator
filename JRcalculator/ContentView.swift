@@ -35,6 +35,8 @@ private enum Layout {
 struct ContentView: View {
     @StateObject private var viewModel = CalculatorViewModel()
     @State private var showingHistory = false
+    @State private var aiQuery = ""
+    @State private var showAIInput = false
 
     private let buttonRows: [[String]] = [
         ["MC", "MR", "M+", "M−"],
@@ -147,12 +149,126 @@ struct ContentView: View {
         GeometryReader { geometry in
             VStack(spacing: Layout.stackSpacing) {
                 Spacer(minLength: Layout.minTopSpacing)
+                
+                // AI Input toggle and field
+                if showAIInput {
+                    aiInputView
+                }
+                
                 displayView
+                
+                // AI response/explanation
+                if let explanation = viewModel.aiExplanation {
+                    aiExplanationView(explanation)
+                }
+                
+                if let error = viewModel.aiError {
+                    aiErrorView(error)
+                }
+                
                 buttonGrid
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .background(screenBackground)
         }
+        .toolbar {
+            #if os(macOS)
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    showAIInput.toggle()
+                    viewModel.clearAIState()
+                } label: {
+                    Image(systemName: showAIInput ? "brain.fill" : "brain")
+                        .foregroundColor(showAIInput ? .orange : .primary)
+                }
+                .help("Toggle AI Input")
+                .accessibilityIdentifier("button_toggleAI")
+            }
+            #endif
+        }
+        .task {
+            await viewModel.checkAIAvailability()
+        }
+    }
+    
+    // MARK: - AI Input View
+    
+    private var aiInputView: some View {
+        HStack(spacing: 8) {
+            TextField("Ask a math question...", text: $aiQuery)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit {
+                    submitAIQuery()
+                }
+                .accessibilityIdentifier("aiQueryField")
+            
+            Button {
+                submitAIQuery()
+            } label: {
+                if viewModel.isProcessingAI {
+                    ProgressView()
+                        .scaleEffect(0.8)
+                } else {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title2)
+                        .foregroundColor(.orange)
+                }
+            }
+            .disabled(aiQuery.isEmpty || viewModel.isProcessingAI)
+            .accessibilityIdentifier("button_submitAI")
+        }
+        .padding(.horizontal)
+    }
+    
+    private func submitAIQuery() {
+        guard !aiQuery.isEmpty else { return }
+        let query = aiQuery
+        aiQuery = ""
+        Task {
+            await viewModel.processNaturalLanguage(query)
+        }
+    }
+    
+    private func aiExplanationView(_ explanation: String) -> some View {
+        HStack {
+            Image(systemName: "brain")
+                .foregroundColor(.orange)
+            Text(explanation)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(2)
+            Spacer()
+            Button {
+                viewModel.clearAIState()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal)
+        .accessibilityIdentifier("aiExplanation")
+    }
+    
+    private func aiErrorView(_ error: String) -> some View {
+        HStack {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundColor(.red)
+            Text(error)
+                .font(.caption)
+                .foregroundColor(.red)
+                .lineLimit(2)
+            Spacer()
+            Button {
+                viewModel.clearAIState()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal)
+        .accessibilityIdentifier("aiError")
     }
     
     // MARK: - Display View
