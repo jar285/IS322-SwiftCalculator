@@ -7,6 +7,11 @@
 !*.xcworkspace/contents.xcworkspacedata
 !*.xcworkspace/xcshareddata/
 xcuserdata/
+
+# Python (ai-bridge)
+ai-bridge/venv/
+__pycache__/
+*.pyc
 *.xccheckout
 *.moved-aside
 DerivedData/
