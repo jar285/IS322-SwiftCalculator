@@ -113,4 +113,4 @@ MIT License — see [LICENSE](LICENSE) for details.
 
 ## Author
 
-Franklin D. Rosario Abreu
+Jesus Rosario Vargas
